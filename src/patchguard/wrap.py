@@ -1,7 +1,8 @@
 """Display-width aware line wrapping.
 
 Widths follow terminal conventions: East Asian wide/fullwidth characters take
-two columns, combining marks take none, and a tab expands to four columns.
+two columns, combining marks take none, zero-width format characters take none,
+and a tab expands to four columns.
 """
 
 from __future__ import annotations
@@ -10,10 +11,13 @@ import unicodedata
 
 TAB_WIDTH = 4
 _WIDE = frozenset({"W", "F"})
+_ZERO_WIDTH = frozenset({"\u200b", "\u200c", "\u200d", "\ufeff"})
 
 
 def char_width(ch: str) -> int:
     """Columns occupied by a single character."""
+    if ch in _ZERO_WIDTH:
+        return 0
     if ch == "\t":
         return TAB_WIDTH
     if unicodedata.combining(ch):
