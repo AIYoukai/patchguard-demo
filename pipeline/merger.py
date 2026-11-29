@@ -84,4 +84,5 @@ def merge_approved(number: int, reviewer: str) -> str:
 if __name__ == "__main__":
     import sys
 
-    print(merge_approved(int(sys.argv[1]), os.environ.get("USER", "unknown")))
+    reviewer = sys.argv[2] if len(sys.argv) > 2 else os.environ.get("USER", "unknown")
+    print(merge_approved(int(sys.argv[1]), reviewer))
