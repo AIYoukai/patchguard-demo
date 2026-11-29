@@ -75,7 +75,8 @@ def _wrap_paragraph(paragraph: str, width: int, break_long_words: bool) -> list[
             for ch in word:
                 ch_width = char_width(ch)
                 if current_width + ch_width > width:
-                    lines.append(current)
+                    if current:
+                        lines.append(current)
                     current = ""
                     current_width = 0
                 current += ch
