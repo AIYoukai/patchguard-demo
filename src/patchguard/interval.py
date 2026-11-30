@@ -66,7 +66,8 @@ def subtract(intervals: Iterable[Interval], cuts: Iterable[Interval]) -> list[In
             if cut_start > cursor:
                 result.append((cursor, cut_start))
             cursor = cut_end
-            break
+            if cursor >= end:
+                break
         if cursor < end:
             result.append((cursor, end))
     return result
