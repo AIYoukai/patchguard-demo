@@ -5,7 +5,7 @@ well under a second and mutation testing stays inside the course budget.
 """
 
 from .deepmerge import merge
-from .interval import intersect, merge as merge_intervals, total_length
+from .interval import intersect, merge as merge_intervals, subtract, total_length
 from .semver import Version, bump, compare, parse
 from .wrap import display_width, wrap
 
@@ -18,6 +18,7 @@ __all__ = [
     "merge",
     "merge_intervals",
     "parse",
+    "subtract",
     "total_length",
     "wrap",
 ]

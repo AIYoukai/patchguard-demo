@@ -47,6 +47,32 @@ def intersect(left: Interval, right: Interval) -> Interval | None:
     return (start, end) if start < end else None
 
 
+def subtract(intervals: Iterable[Interval], cuts: Iterable[Interval]) -> list[Interval]:
+    """Return the parts of *intervals* that are not covered by *cuts*.
+
+    Both sides are normalised with :func:`merge` first, so the result is sorted,
+    merged and free of zero-length pieces.
+    """
+    blocked = merge(cuts)
+    result: list[Interval] = []
+
+    for start, end in merge(intervals):
+        cursor = start
+        for cut_start, cut_end in blocked:
+            if cut_end <= cursor:
+                continue
+            if cut_start >= end:
+                break
+            if cut_start > cursor:
+                result.append((cursor, cut_start))
+            cursor = cut_end
+            if cursor >= end:
+                break
+        if cursor < end:
+            result.append((cursor, end))
+    return result
+
+
 def total_length(intervals: Iterable[Interval]) -> float:
     """Total measure covered by *intervals*, counting overlaps once."""
     return sum(end - start for start, end in merge(intervals))
