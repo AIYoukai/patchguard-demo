@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """GitHub webhook receiver for the issue-to-PR demo.
 
-One HTTP endpoint, one worker thread, one issue at a time. The receiver only
-does three things: verify the signature, filter events, and hand the issue
-number to the worker. Everything else lives in ``worker.py``.
+One HTTP endpoint and two worker threads: issues are patched by the agent,
+approved pull requests are merged by a deterministic script. The receiver only
+verifies the signature, filters events, and hands work to the right queue.
 
 Run:
 
@@ -34,7 +34,9 @@ REPO = os.environ.get("PIPELINE_REPO", "AIYoukai/patchguard-demo")
 DRY_RUN = os.environ.get("PIPELINE_DRY_RUN") == "1"
 
 PENDING: "queue.Queue[int]" = queue.Queue()
+REVIEWS: "queue.Queue[tuple[int, str]]" = queue.Queue()
 _LOCK = threading.Lock()
+BOT_LOGIN = os.environ.get("PIPELINE_BOT_LOGIN", "AIYoukai")
 
 
 def log(message: str) -> None:
@@ -55,6 +57,15 @@ def dispatch_issue(number: int) -> None:
     log(f"done issue #{number} in {time.time() - started:.1f}s: {result}")
 
 
+def dispatch_review(number: int, reviewer: str) -> None:
+    """Merge an approved PR when the checks are green."""
+    from merger import merge_approved
+
+    log(f"approved PR #{number} by {reviewer}")
+    result = merge_approved(number, reviewer)
+    log(f"merge PR #{number}: {result}")
+
+
 def worker_loop() -> None:
     while True:
         number = PENDING.get()
@@ -64,6 +75,17 @@ def worker_loop() -> None:
             log(f"issue #{number} failed: {exc!r}")
         finally:
             PENDING.task_done()
+
+
+def review_loop() -> None:
+    while True:
+        number, reviewer = REVIEWS.get()
+        try:
+            dispatch_review(number, reviewer)
+        except Exception as exc:  # noqa: BLE001
+            log(f"merge PR #{number} failed: {exc!r}")
+        finally:
+            REVIEWS.task_done()
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -109,6 +131,26 @@ class Handler(BaseHTTPRequestHandler):
             self._accepted({"queued": number})
             return
 
+        if event == "pull_request_review" and repository == self.server.repo:  # type: ignore[attr-defined]
+            review = payload.get("review") or {}
+            pull = payload.get("pull_request") or {}
+            sender = (payload.get("sender") or {}).get("login")
+            state = review.get("state")
+            if (
+                action == "submitted"
+                and state == "approved"
+                and not pull.get("merged")
+                and sender != BOT_LOGIN
+            ):
+                number = pull["number"]
+                log(f"queued merge for PR #{number} (approved by {sender})")
+                REVIEWS.put((number, sender or "unknown"))
+                self._accepted({"merge_queued": number})
+                return
+            log(f"ignored review state={state!r} sender={sender!r} pr=#{pull.get('number')}")
+            self._accepted({"ignored": True})
+            return
+
         log(f"ignored event={event!r} action={action!r} repo={repository!r}")
         self._accepted({"ignored": True})
 
@@ -136,6 +178,7 @@ def main() -> None:
 
     STATE.mkdir(parents=True, exist_ok=True)
     threading.Thread(target=worker_loop, name="issue-worker", daemon=True).start()
+    threading.Thread(target=review_loop, name="review-worker", daemon=True).start()
 
     httpd = ThreadingHTTPServer((args.host, args.port), Handler)
     httpd.webhook_secret = secret.encode()  # type: ignore[attr-defined]
